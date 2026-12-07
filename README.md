@@ -2,6 +2,51 @@
 
 本仓库是面向「AI 效能研发实习生」的考察题。候选人需要 fork 本仓库，在 3 天内实现一个可运行的小型服务，并在面试中演示与继续修改。
 
+## 本实现的启动与验证
+
+服务使用 Python、FastAPI 和 SQLite，支持预置 Python 项目的 `lint`、`test` 和 `build`。它默认在本地运行，同时处理两个任务，并保存任务状态、日志和产物。
+
+### 安装与启动
+
+需要 Python 3.11 或更新版本。以下命令在仓库根目录的 PowerShell 中运行。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m uvicorn task_runner.api:app --host 127.0.0.1 --port 8000
+```
+
+Linux 上使用 `.venv/bin/python`。只运行服务时可安装 `requirements.txt`。服务使用一个 Uvicorn 进程，默认将数据写入 `tmp/task-runner/`，可以通过环境变量 `TASK_RUNNER_DATA_DIR` 更改。接口文档在 [本机 Swagger UI](http://127.0.0.1:8000/docs)。
+
+### 创建、查询和取消任务
+
+在另一个 PowerShell 窗口运行以下命令。
+
+```powershell
+$base = 'http://127.0.0.1:8000'
+$payload = @{ source_id = 'demo'; task_type = 'test'; timeout_seconds = 15 } | ConvertTo-Json
+$task = Invoke-RestMethod -Method Post -Uri "$base/tasks" -ContentType 'application/json' -Body $payload
+$url = "$base/tasks/$($task.id)"
+Invoke-RestMethod -Uri $url
+Invoke-RestMethod -Uri "$url/logs"
+Invoke-RestMethod -Uri "$url/artifacts"
+```
+
+任务异步执行。等状态变为 `succeeded` 或 `failed` 后再次查询产物，测试报告可以通过响应中的 `download_url` 下载。用 `demo-fail` 可演示失败，用 `demo-slow` 可演示运行中日志、取消和超时。取消命令为 `Invoke-RestMethod -Method Post -Uri "$url/cancel"`。构建可提交 `demo` 的 `build` 任务，生成 `build.zip`。
+
+### 自动化测试与演示
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m scripts.demo
+```
+
+演示脚本会在临时端口启动服务，演示成功、失败、日志和产物下载、运行中取消和超时，结束后关闭服务并删除演示数据。现场的操作、讲解和 AI 验证步骤见 [五分钟演示](docs/DEMO.md)。
+
+### 使用边界
+
+服务面向本机与受信任的预置项目。临时工作目录和进程清理提供任务间的文件组织和生命周期管理。任务运行权限与服务进程相同。
+
 ## 考察目标
 
 我们希望评估候选人的以下能力：
